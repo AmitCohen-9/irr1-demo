@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IRR-1 core demo</title>
+<meta name="claude:search" content="An interactive demo of a research reactor core model. Pick a core from its history, drag the control blades and watch k-eff, the power map and the critical curve change; compare each blade's worth, see fuel burnup and how the model's accuracy compares with published benchmark results. Dark blue plate style reactor physics explainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--bg2:#0d2c4c;--ink:#f4f8fc;--mut:#a9c0d6;--sky:#8fd3ff;--pink:#ff5c8a;--line:#1d4268;--fs:#e9b949;--fc:#f3d27a;--be:#7fe0c2;--g:#2a3f55;--w:#123a63;--card:#0e2e50}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.alt{background:var(--bg2)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(34px,5.2vw,54px);line-height:1.05;margin:0 0 10px}
+h2{font-weight:300;font-size:clamp(28px,3.6vw,40px);line-height:1.1;margin:0 0 10px}
+h3{font-weight:600;font-size:19px;margin:0 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{color:var(--mut);font-size:17px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,48px);align-items:start;margin-top:20px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+svg{display:block;width:100%;height:auto}
+.k{font-size:clamp(48px,9vw,84px);font-weight:300;line-height:1}
+.state{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:99px;font-weight:600;font-size:15px}
+.sub{background:#173f66;color:var(--sky)}.crit{background:#7fe0c2;color:#06281f}.sup{background:var(--pink);color:#2a0612}
+.row{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end}
+.fig{color:var(--mut);font-size:14px}.fig b{display:block;color:var(--ink);font-size:24px;font-weight:600}
+label{display:block;font-weight:600;margin:18px 0 4px}
+input[type=range]{width:100%;height:44px;accent-color:var(--pink)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#123a63;color:var(--ink);cursor:pointer}
+button:hover{background:#174a7c}
+button[aria-pressed=true]{background:var(--sky);color:#06213a;border-color:var(--sky);font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+.seg{margin-bottom:12px}
+.note{font-size:14px;color:var(--mut)}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut);margin-top:10px}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:24px}
+.bars div{display:grid;grid-template-columns:5.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.bars i{display:block;height:16px;border-radius:4px;background:var(--pink)}
+.bars span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-top:16px}
+.stat{border-top:3px solid var(--c);padding-top:8px}
+.stat b{display:block;font-size:26px;font-weight:600}
+.stat small{color:var(--mut);font-size:14px;display:block}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:18px}
+.nums div b{display:block;font-size:clamp(26px,3vw,34px);font-weight:300;color:var(--sky)}
+.nums div{color:var(--mut);font-size:14px}
+.flag{border-left:3px solid var(--pink);padding-left:12px;margin-bottom:14px}
+.flag b{display:block}
+.tabs{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:8px max(5vw,16px);display:flex;gap:18px;overflow-x:auto;white-space:nowrap}
+.tabs a{color:var(--mut);text-decoration:none;font-size:15px;padding:8px 0;flex:none}
+.tabs a:hover{color:var(--ink)}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px}
+</style></head><body>
+<nav class="tabs" aria-label="Sections"><a href="#core">Core</a><a href="#blades">Blades</a><a href="#accuracy">Accuracy</a><a href="#model">Model</a><a href="#about">About</a></nav>
+<section class="band" id="core"><div class="wrap">
+<h1>IRR-1 core demo</h1>
+<p class="lede">A computer model of the IRR-1 research reactor, rebuilt from its published benchmark data and run through all 164 core loadings from 1985 to 2017. Pick a core, pull the control blades out and watch the chain reaction go from shut down to critical.</p>
+<div class="grid">
+ <div class="card">
+  <div class="btns seg" id="coreBtns" role="group" aria-label="Core"></div>
+  <div class="btns seg" id="modeBtns" role="group" aria-label="Map view">
+   <button type="button" data-m="layout" aria-pressed="true">Layout</button>
+   <button type="button" data-m="power">Power</button>
+   <button type="button" data-m="burn">Burnup</button>
+  </div>
+  <svg id="map" viewBox="0 0 440 440" role="img" aria-label="Top view of the core"></svg>
+  <div class="key" id="key"></div>
+ </div>
+ <div>
+  <div class="row">
+   <div><div class="fig">k-eff</div><div class="k" id="kv">1.000</div><span class="state" id="st">Critical</span></div>
+   <div class="fig"><b id="rho">0 pcm</b>reactivity</div>
+   <div class="fig"><b id="pv">86%</b>blades withdrawn</div>
+  </div>
+  <label for="sl">Blade position, % withdrawn</label>
+  <input type="range" id="sl" min="0" max="100" step="0.5" value="86">
+  <div class="btns">
+   <button type="button" data-p="0">All in</button>
+   <button type="button" id="critBtn">Measured critical</button>
+   <button type="button" data-p="100">All out</button>
+  </div>
+  <svg id="chart" role="img" aria-label="k-eff against blade position"></svg>
+  <p class="note" id="coreNote"></p>
+ </div>
+</div>
+</div></section>
+
+<section class="band alt" id="blades"><div class="wrap">
+<h2>Each blade is worth about 3,000 to 3,500 pcm</h2>
+<p class="lede">Core 164, one blade moved at a time while the other three sit at the critical 86%. All four together hold back <b id="bankW"></b> of reactivity.</p>
+<div class="grid">
+ <div class="card"><svg id="bchart" role="img" aria-label="k-eff for each blade moved alone"></svg>
+  <div class="key" id="bkey"></div></div>
+ <div><h3>Worth of each blade, fully in to fully out</h3><div class="bars" id="bars"></div>
+ <p class="note">A blade near the middle of the core sees more neutrons, so it is worth more. Single-blade worths don't add up exactly to the bank worth, because the blades shadow each other.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="accuracy"><div class="wrap">
+<h2>Steady across the recent cores</h2>
+<p class="lede">How far each model's k-eff lands from 1.000 at the 27 measured critical states (k−1, in pcm). Soreq and Necsa are the published results of two other groups modelling the same reactor (IAEA TE-1992, Table X-3). Raw values, no shift.</p>
+<div class="card"><svg id="achart" role="img" aria-label="k minus 1 per core for four models"></svg><div class="key" id="akey"></div></div>
+<div class="stats" id="astats"></div>
+<p class="note">Necsa sits closest to 1.000 on average. The two models in this project show the least scatter over the 19 recent cores (146 to 164), which is what matters for predicting the next core.</p>
+</div></section>
+
+<section class="band alt" id="model"><div class="wrap">
+<h2>What the model is built from</h2>
+<div class="grid">
+ <div class="card"><h3>Standard fuel element, seen from above</h3><svg id="fs" role="img" aria-label="Cross-section of a standard fuel element"></svg>
+ <p class="note">23 aluminium-clad plates, each with a thin uranium layer (the meat), in a square box with water flowing between the plates. Control elements have 17 plates and a slot for the blade.</p></div>
+ <div class="nums" id="nums"></div>
+</div>
+</div></section>
+
+<section class="band" id="about"><div class="wrap cols">
+ <div><h3>What k-eff means</h3><p>k-eff is how many neutrons each generation leaves for the next. Below 1 the chain reaction dies away; at 1 it holds steady, which is critical; above 1 it grows. Control blades made of silver, indium and cadmium soak up neutrons to keep it in check.</p></div>
+ <div><h3>Two models</h3><p>The full model is an OpenMC Monte Carlo simulation that tracks millions of neutrons through the exact geometry and burns the fuel core by core. This page uses a fast solver built next to it, so it can answer instantly.</p></div>
+ <div><div class="flag"><b>Shifted values</b>On the core and blade charts, the fast solver's k is lowered by 1,548 pcm, its average offset over the 27 measured critical cores. The offset varies, so some cores miss 1.000 at their measured critical.</div>
+ <div class="flag"><b>Teaching demo</b>Values are sampled every 2.5% and joined with straight lines. Not a safety calculation.</div></div>
+</div></section>
+<footer class="band"><div class="wrap">Data: IRR-1 benchmark specification and experimental results annex, and IAEA TE-1992 Annex X (all published). Student research project.</div></footer>
+<script>
+const D={"cores":[{"core":2,"year":1987,"crit":64,"kc":1.01906,"blades":["FC-5","FC-4","FC-6","FC-3","FC-1"],"k":[0.86508,0.86546,0.86626,0.86834,0.8704,0.87378,0.87794,0.88146,0.88818,0.89507,0.90275,0.91132,0.91827,0.92791,0.9379,0.94374,0.95435,0.96188,0.97002,0.97922,0.98364,0.99171,0.99836,1.00438,1.01118,1.01519,1.02109,1.02676,1.03118,1.03605,1.03975,1.04402,1.04876,1.05106,1.05517,1.05823,1.06096,1.06435,1.06573,1.06772,1.06966],"grid":[["G","G","W","W","W","W","W","W","W","W","W"],["G","G","G","W","G","G","S-2","G","G","W","W"],["G","G","FS-14","FS-11","R","FS-19","P-1","G","G","W","W"],["G","G","FS-10","FC-5","FS-3","FS-5","FC-4","G","G","W","W"],["G","G","FS-13","FS-9","FS-18","FC-6","FS-6","G","G","W","W"],["G","G","FS-8","FC-3","FS-4","FS-1","FC-1","G","G","W","W"],["G","G","FS-17","FS-16","FS-7","FS-15","FS-12","G","G","W","W"],["G","G","DC","FS-2","D","D","D","G","G","W","W"],["G","G","G","G","G","G","G","G","G","W","W"],["W","W","W","W","W","W","W","W","W","W","W"],["W","W","W","W","W","W","W","W","W","W","W"]],"note":"R position estimated"},{"core":86,"year":2002,"crit":73,"kc":1.0038,"blades":["FC-5","FC-4","FC-6","BE-11"],"k":[0.8782,0.87843,0.87881,0.88028,0.88145,0.88375,0.88614,0.888,0.89243,0.8963,0.90154,0.90655,0.91057,0.91761,0.92398,0.92753,0.93594,0.94105,0.94789,0.95458,0.95761,0.96475,0.9698,0.97534,0.98072,0.98382,0.98942,0.99412,0.99844,1.00259,1.00575,1.01001,1.01426,1.01624,1.0204,1.02322,1.026,1.0292,1.03044,1.03251,1.03443],"grid":[["G","G","G","G","G","G","G","G","W","W","W"],["G","G","G","S-2","G","G","G","G","G","W","W"],["G","G","FS-14","FS-23","R","FS-31","FS-19","G","G","W","W"],["G","G","FS-30","FC-5","FS-15","FC-4","FS-32","G","G","W","W"],["G","G","FS-28","FS-7","FS-22","FS-20","FS-34","G","G","W","W"],["G","G","FS-29","FC-6","D","BE-11","FS-25","GS","G","W","W"],["G","G","FS-17","FS-16","FS-18","FS-27","FS-33","G","G","W","W"],["G","G","DC","FS-26","FS-24","FS-13","FS-12","G","G","W","W"],["W","G","G","SRM","SRM","G","G","G","G","W","W"],["W","W","W","SRM","SRM","W","W","W","W","W","W"],["W","W","W","W","W","W","W","W","W","W","W"]],"note":""},{"core":103,"year":2006,"crit":63,"kc":0.98893,"blades":["FC-4","FC-3","FC-6","BE-11"],"k":[0.87443,0.87469,0.87513,0.87676,0.87812,0.88067,0.8834,0.88556,0.89047,0.89487,0.90061,0.90621,0.91072,0.91829,0.92523,0.92914,0.938,0.94347,0.95062,0.95767,0.96092,0.96831,0.97361,0.97936,0.98499,0.98828,0.9941,0.99904,1.00357,1.00796,1.01134,1.01583,1.02036,1.02252,1.02694,1.02998,1.03296,1.0364,1.03775,1.03993,1.04197],"grid":[["G","G","G","G","G","G","G","G","G","W","W"],["G","G","G","S-2","G","G","G","G","G","W","W"],["G","G","FS-35","FS-16","R","FS-10","FS-24","G","G","W","W"],["G","G","FS-33","FC-4","FS-12","FC-3","FS-28","FS-13","G","G","W"],["G","G","FS-29","FS-11","FS-31","FS-17","FS-25","FS-14","G","G","W"],["G","G","FS-23","FC-6","FS-27","BE-11","FS-19","FS-15","G","G","W"],["G","G","FS-18","FS-22","FS-30","FS-20","FS-26","G","G","W","W"],["G","G","DC","G","G","G","G","G","G","W","W"],["W","G","G","SRM","SRM","G","G","G","G","W","W"],["W","W","W","SRM","SRM","W","W","W","W","W","W"],["W","W","W","W","W","W","W","W","W","W","W"]],"note":""},{"core":130,"year":2011,"crit":77,"kc":0.99857,"blades":["FC-4","FC-5","FC-6","BE-11"],"k":[0.85782,0.85805,0.85848,0.8601,0.86144,0.86401,0.86673,0.86886,0.87384,0.87822,0.88407,0.88967,0.89412,0.90183,0.90872,0.91254,0.9215,0.92687,0.93409,0.94101,0.94418,0.95161,0.9568,0.9626,0.96815,0.97138,0.97728,0.98219,0.98682,0.99125,0.99467,0.99931,1.00396,1.0062,1.01083,1.01401,1.01716,1.02081,1.02225,1.02459,1.02677],"grid":[["G","G","G","G","G","G","G","G","G","W","W"],["G","G","G","S-2","G","G","G","G","G","W","W"],["G","G","FS-35","FS-16","R","FS-34","FS-24","G","G","W","W"],["G","G","FS-33","FC-4","FS-29","FC-5","FS-28","FS-13","G","G","W"],["G","G","FS-12","FS-5","FS-31","FS-30","FS-8","FS-14","G","G","W"],["G","G","FS-23","FC-6","FS-27","BE-11","FS-19","FS-25","G","G","W"],["G","G","FS-18","FS-22","FS-17","FS-20","FS-26","G","G","W","W"],["G","G","D","G","G","G","G","G","G","W","W"],["W","G","G","SRM","SRM","G","G","G","G","W","W"],["W","W","W","SRM","SRM","W","W","W","W","W","W"],["W","W","W","W","W","W","W","W","W","W","W"]],"note":""},{"core":146,"year":2014,"crit":82,"kc":1.00146,"blades":["FC-4","FC-5","FC-6","BE-11"],"k":[0.88826,0.88843,0.88872,0.88988,0.89081,0.8926,0.89443,0.89585,0.89921,0.9021,0.90608,0.9098,0.91279,0.9182,0.92298,0.92568,0.93228,0.93622,0.94177,0.947,0.94945,0.95541,0.9595,0.96433,0.96882,0.97149,0.97655,0.98068,0.98477,0.98859,0.99158,0.99578,0.99992,1.00195,1.00621,1.00911,1.01206,1.01543,1.01678,1.01899,1.02103],"grid":[["G","G","G","G","G","G","G","G","G","W","W"],["G","G","G","S-2","G","G","G","G","G","W","W"],["G","G","FS-35","FS-32","R","FS-34","FS-24","FS-37","G","W","W"],["G","G","FS-33","FC-4","FS-16","FC-5","FS-23","FS-15","G","G","W"],["G","G","FS-29","FS-20","FS-13","FS-7","FS-22","FS-31","G","G","W"],["G","G","FS-30","FC-6","FS-14","BE-11","FS-28","FS-36","G","G","W"],["G","G","FS-38","FS-25","FS-27","FS-26","FS-19","FS-10","G","W","W"],["G","G","D","G","G","G","G","G","G","W","W"],["W","G","G","SRM","SRM","G","G","G","G","W","W"],["W","W","W","SRM","SRM","W","W","W","W","W","W"],["W","W","W","W","W","W","W","W","W","W","W"]],"note":""},{"core":164,"year":2017,"crit":86,"kc":1.0009,"blades":["FC-3","FC-5","FC-6","BE-11"],"k":[0.88106,0.88124,0.88158,0.88282,0.88383,0.88574,0.88772,0.88926,0.89278,0.89584,0.89991,0.90375,0.90684,0.91223,0.91702,0.91976,0.92619,0.93008,0.93547,0.94056,0.943,0.94874,0.95274,0.95743,0.96181,0.96445,0.96938,0.97344,0.97748,0.98127,0.98427,0.98844,0.9926,0.99469,0.99898,1.00194,1.00494,1.00839,1.0098,1.01205,1.01415],"grid":[["G","G","G","G","G","G","G","G","G","W","W"],["G","G","G","G","G","G","G","G","G","W","W"],["G","FS-32","FS-28","FS-24","R","FS-23","FS-37","G","G","G","W"],["G","FS-35","FS-25","FC-3","FS-16","FC-5","FS-20","FS-38","G","G","W"],["G","FS-34","FS-29","FS-22","FS-15","FS-10","FS-27","FS-39","G","G","W"],["G","G","FS-30","FC-6","FS-26","BE-11","FS-14","FS-36","G","G","W"],["G","G","FS-33","FS-11","FS-31","FS-13","FS-7","G","G","G","W"],["G","G","D","G","G","G","G","G","G","W","W"],["W","G","G","SRM","SRM","G","G","G","G","W","W"],["W","W","W","SRM","SRM","W","W","W","W","W","W"],["W","W","W","W","W","W","W","W","W","W","W"]],"note":""}],"power":[{"p":0,"f":{"FS-32":0.0414,"FS-28":0.0372,"FS-24":0.0309,"FS-23":0.0293,"FS-37":0.0493,"FS-35":0.0475,"FS-25":0.036,"FC-3":0.0109,"FS-16":0.0263,"FC-5":0.0098,"FS-20":0.0338,"FS-38":0.0598,"FS-34":0.0478,"FS-29":0.0432,"FS-22":0.0262,"FS-15":0.0282,"FS-10":0.0247,"FS-27":0.0465,"FS-39":0.0644,"FS-30":0.0353,"FC-6":0.01,"FS-26":0.0306,"FS-14":0.034,"FS-36":0.0565,"FS-33":0.0359,"FS-11":0.0212,"FS-31":0.0347,"FS-13":0.0212,"FS-7":0.0277}},{"p":25,"f":{"FS-32":0.0395,"FS-28":0.0364,"FS-24":0.0323,"FS-23":0.0302,"FS-37":0.0472,"FS-35":0.0457,"FS-25":0.0362,"FC-3":0.0135,"FS-16":0.0284,"FC-5":0.0118,"FS-20":0.0327,"FS-38":0.0556,"FS-34":0.0462,"FS-29":0.0432,"FS-22":0.0295,"FS-15":0.0295,"FS-10":0.0272,"FS-27":0.0447,"FS-39":0.0597,"FS-30":0.036,"FC-6":0.0124,"FS-26":0.0335,"FS-14":0.0333,"FS-36":0.0527,"FS-33":0.0359,"FS-11":0.0225,"FS-31":0.0354,"FS-13":0.0221,"FS-7":0.0266}},{"p":50,"f":{"FS-32":0.0366,"FS-28":0.035,"FS-24":0.0342,"FS-23":0.0312,"FS-37":0.0442,"FS-35":0.0428,"FS-25":0.0364,"FC-3":0.0175,"FS-16":0.0313,"FC-5":0.0143,"FS-20":0.0312,"FS-38":0.0497,"FS-34":0.0439,"FS-29":0.0432,"FS-22":0.034,"FS-15":0.0314,"FS-10":0.0302,"FS-27":0.0422,"FS-39":0.0531,"FS-30":0.0373,"FC-6":0.0162,"FS-26":0.0386,"FS-14":0.0325,"FS-36":0.0474,"FS-33":0.0362,"FS-11":0.0242,"FS-31":0.037,"FS-13":0.0232,"FS-7":0.0251}},{"p":75,"f":{"FS-32":0.0339,"FS-28":0.0336,"FS-24":0.0352,"FS-23":0.0321,"FS-37":0.042,"FS-35":0.0401,"FS-25":0.0361,"FC-3":0.0202,"FS-16":0.0335,"FC-5":0.0164,"FS-20":0.0304,"FS-38":0.0457,"FS-34":0.0417,"FS-29":0.0428,"FS-22":0.0373,"FS-15":0.0329,"FS-10":0.0329,"FS-27":0.0408,"FS-39":0.0487,"FS-30":0.0379,"FC-6":0.019,"FS-26":0.042,"FS-14":0.0323,"FS-36":0.044,"FS-33":0.036,"FS-11":0.0256,"FS-31":0.0381,"FS-13":0.0244,"FS-7":0.0244}},{"p":86,"f":{"FS-32":0.0327,"FS-28":0.0329,"FS-24":0.0353,"FS-23":0.0324,"FS-37":0.041,"FS-35":0.0388,"FS-25":0.0358,"FC-3":0.0217,"FS-16":0.0345,"FC-5":0.0179,"FS-20":0.0303,"FS-38":0.0441,"FS-34":0.0405,"FS-29":0.0424,"FS-22":0.0386,"FS-15":0.0337,"FS-10":0.0343,"FS-27":0.0402,"FS-39":0.0469,"FS-30":0.0379,"FC-6":0.0207,"FS-26":0.0432,"FS-14":0.0323,"FS-36":0.0425,"FS-33":0.0356,"FS-11":0.0262,"FS-31":0.0383,"FS-13":0.0251,"FS-7":0.0243}},{"p":100,"f":{"FS-32":0.0315,"FS-28":0.0321,"FS-24":0.0354,"FS-23":0.0326,"FS-37":0.04,"FS-35":0.0375,"FS-25":0.0355,"FC-3":0.0235,"FS-16":0.0354,"FC-5":0.0199,"FS-20":0.0302,"FS-38":0.0426,"FS-34":0.0393,"FS-29":0.0418,"FS-22":0.0398,"FS-15":0.0344,"FS-10":0.0356,"FS-27":0.0397,"FS-39":0.0452,"FS-30":0.0378,"FC-6":0.0228,"FS-26":0.0442,"FS-14":0.0324,"FS-36":0.0412,"FS-33":0.035,"FS-11":0.0267,"FS-31":0.0382,"FS-13":0.0257,"FS-7":0.024}}],"blades":{"FC-3":{"k":[0.96946,0.96964,0.97024,0.97119,0.97236,0.97393,0.9754,0.97762,0.97977,0.98208,0.98402,0.9867,0.98936,0.9917,0.99417,0.99622,0.99864,1.0004,1.00189,1.00303,1.00393],"w":3433},"FC-5":{"k":[0.97182,0.97199,0.97257,0.97348,0.97459,0.97606,0.97738,0.97942,0.98139,0.98349,0.98518,0.98763,0.99007,0.99223,0.99453,0.99642,0.99873,1.00042,1.00186,1.00297,1.00384],"w":3181},"FC-6":{"k":[0.96932,0.96949,0.97009,0.97103,0.97219,0.97375,0.97521,0.97743,0.97958,0.98189,0.98383,0.98653,0.98921,0.99156,0.99406,0.99614,0.99861,1.00039,1.00191,1.00308,1.00399],"w":3454},"BE-11":{"k":[0.97264,0.97276,0.97331,0.97415,0.97517,0.97655,0.9778,0.97979,0.98169,0.98374,0.98545,0.98791,0.99035,0.99247,0.99477,0.99656,0.99883,1.00044,1.00182,1.00278,1.00364],"w":3079}},"bank":14418,"acc":[[1,2854,3272,2538,null],[2,2810,3454,2488,1066],[13,731,493,503,null],[42,820,1911,735,null],[86,543,1928,700,-258],[92,358,768,518,1072],[103,71,441,263,-543],[130,982,1405,1230,null],[146,1401,1694,1707,701],[147,1333,1825,1785,891],[148,1246,1580,1656,1433],[149,994,1526,1157,1090],[150,1169,1690,1180,454],[151,1181,1599,1036,512],[152,1113,1516,1180,157],[153,1033,1466,1179,611],[154,1215,1724,1311,294],[155,791,1238,null,null],[156,878,1235,1124,-91],[157,744,1226,999,598],[158,909,1233,1262,386],[159,980,1295,1142,552],[160,1037,1412,1349,-768],[161,888,1361,1312,539],[162,844,1460,1141,245],[163,838,1417,1336,270],[164,1138,1638,1378,1063]],"stats":{"all":{"openmc":{"mean":1070,"sd":583,"n":27},"fast":{"mean":1548,"sd":637,"n":27},"soreq":{"mean":1239,"sd":518,"n":26},"necsa":{"mean":467,"sd":547,"n":22}},"recent":{"openmc":{"mean":1039,"sd":189,"n":19},"fast":{"mean":1481,"sd":186,"n":19},"soreq":{"mean":1291,"sd":223,"n":18},"necsa":{"mean":496,"sd":485,"n":18}}},"burn":{"FS-32":[0.18,40.28,230.2],"FS-28":[0.352,78.32,181.4],"FS-24":[0.407,90.55,165.8],"FS-23":[0.465,104.05,150],"FS-37":[0.059,13.13,266.1],"FS-35":[0.167,37.24,234.4],"FS-25":[0.446,99.3,155.1],"FC-3":[0.615,102.27,80.2],"FS-16":[0.569,128.03,121.5],"FC-5":[0.675,112.45,67.7],"FS-20":[0.563,126.55,123],"FS-38":[0.054,12.07,267.1],"FS-34":[0.177,39.77,232.1],"FS-29":[0.32,71.33,190.5],"FS-22":[0.508,113.79,138.1],"FS-15":[0.588,132.42,116],"FS-10":[0.593,133.28,114.8],"FS-27":[0.408,91.06,165.9],"FS-39":[0.026,5.7,274.5],"FS-30":[0.363,81.27,179.6],"FC-6":[0.625,103.92,78.2],"FS-26":[0.385,85.96,172.6],"FS-14":[0.544,122.45,128.5],"FS-36":[0.086,19.32,257.8],"FS-33":[0.225,50.2,217.9],"FS-11":[0.579,130.39,118.6],"FS-31":[0.281,63.31,203.2],"FS-13":[0.618,139.11,107.6],"FS-7":[0.594,133.66,114.4]},"model":{"units":"cm unless stated","FS":{"plates":23,"plate_pitch":0.337,"plate_thickness":0.127,"meat_thickness":0.051,"clad_each_side":0.038,"outer_side_clad_end_plates":0.138,"meat_width":6.3,"meat_height":60.4,"box_outer":[7.61,8],"u235_g_per_plate":12.26,"burnup_zones":45},"FC":{"plates":17,"plate_pitch":0.337,"meat_thickness":0.051,"clad_each_side":0.038,"meat_width":6.3,"meat_height":60.4,"box_outer":[7.61,8],"burnup_zones":15,"blade_guide_water_gap":0.635,"blade_thickness":0.31,"blade_width":6.6,"blade_height":65.1,"blade_clear_spacing":6.52,"blade_travel":62.5,"absorber":"Ag-In-Cd 80/15/5 wt%"},"lattice_pitch":[7.71,8.1],"history":{"cores":164,"MWh":76413.6,"nuclides_in_burnup_library":133},"openmc_per_critical":{"particles_per_batch":20000,"batches":130,"inactive":30,"total_histories":2600000,"active_histories":2000000},"sources":{"dimensions":"irr1model/elements.py, Dimensions (SPEC Table 2/8 lattice, Table 3 FS, Table 6 plate and FC, Table 7 blade; sec. 6 absorber); pitch and inner clad are derived","zones":"irr1model/config.py options.zones (15 axial x 3 plate groups FS, x 1 FC)","nuclides":"irr1model/data/burnup_library.npz","history":"irr1model/history.py load_history (benchmark history spreadsheet)","openmc":"scripts/validation_runs.py, criticals part"}}};</script><script>
+{
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const cores=D.cores;let cur=cores.find(c=>c.core===164),mode='layout';
+const kAt=(arr,step,p,extra)=>{let pts=arr.map((k,i)=>[i*step,k]);if(extra){pts.push(extra);pts.sort((a,b)=>a[0]-b[0])}
+ for(let i=1;i<pts.length;i++)if(p<=pts[i][0]){const[a,ka]=pts[i-1],[b,kb]=pts[i];return b===a?kb:ka+(kb-ka)*(p-a)/(b-a)}return pts[pts.length-1][1]};
+const kCore=p=>kAt(cur.k,2.5,p,[cur.crit,cur.kc]);
+const base=t=>t.startsWith('FS')||t.startsWith('P-')?'var(--fs)':t.startsWith('FC')?'var(--fc)':t.startsWith('BE')?'var(--be)':t=='G'||t=='GS'?'var(--g)':t=='W'||t=='S-2'?'var(--w)':t=='R'?'#c9a6ff':t=='SRM'?'#3d5873':'#4a6a8a';
+const lab=t=>/^(FS|FC|P)-/.test(t)?t.split('-')[1]:t.startsWith('BE')?'Be':t=='R'?'R':/^(D|DC)$/.test(t)?t:'';
+const heat=v=>{const a=[[10,37,64],[143,211,255],[255,214,102],[255,92,138]];const x=Math.max(0,Math.min(1,v))*3,i=Math.min(2,Math.floor(x)),f=x-i;return 'rgb('+a[i].map((c,j)=>Math.round(c+(a[i+1][j]-c)*f)).join(',')+')'};
+function powerAt(p){const P=D.power;let i=1;while(i<P.length-1&&p>P[i].p)i++;const A=P[i-1],B=P[i],f=Math.max(0,Math.min(1,(p-A.p)/(B.p-A.p)));const o={};for(const k in A.f)o[k]=A.f[k]+(B.f[k]-A.f[k])*f;return o}
+function drawMap(){const p=+$('sl').value,C=40;let h='',pw=mode=='power'?powerAt(p):null,mx=0,mn=1;
+ if(pw){for(const k in pw){mx=Math.max(mx,pw[k]);mn=Math.min(mn,pw[k])}}
+ const bmin=.15,bmax=.65;
+ cur.grid.forEach((r,y)=>r.forEach((t,x)=>{const X=x*C,Y=y*C;let fill=base(t),txt='#0a2540';
+  if(mode=='power'&&pw&&pw[t]!=null){fill=heat((pw[t]-mn)/(mx-mn||1));}
+  else if(mode=='burn'&&D.burn[t]){fill=heat((D.burn[t][0]-bmin)/(bmax-bmin));}
+  else if(mode!='layout'&&/^(FS|FC|BE|P)/.test(t)){fill='#3a5470';txt='#cfe0ef'}
+  h+=`<rect x="${X+1}" y="${Y+1}" width="${C-2}" height="${C-2}" rx="4" fill="${fill}"><title>${t}</title></rect>`;
+  const l=lab(t);if(l)h+=`<text x="${X+C/2}" y="${Y+C/2+5}" text-anchor="middle" font-size="13" font-weight="600" fill="${txt}" pointer-events="none">${l}</text>`;
+  if(cur.blades.includes(t))h+=`<rect x="${X+C/2-3}" y="${Y+4}" width="6" height="${C-8}" rx="2" fill="#ff5c8a" opacity="${(0.25+0.75*(100-p)/100).toFixed(2)}" pointer-events="none"/>`;}));
+ $('map').innerHTML=h;
+ $('key').innerHTML=mode=='layout'?'<span style="--c:var(--fs)">Fuel</span><span style="--c:var(--fc)">Fuel with blade</span><span style="--c:var(--be)">Beryllium with blade</span><span style="--c:var(--g)">Graphite</span><span style="--c:var(--w)">Water</span><span style="--c:#c9a6ff">Regulating rod</span>'
+  :mode=='power'?`<span style="--c:${heat(0)}">Lowest power</span><span style="--c:${heat(.5)}">Middle</span><span style="--c:${heat(1)}">Highest power</span><span>Share of total: ${(mn*100).toFixed(1)}% to ${(mx*100).toFixed(1)}% per element</span>`
+  :`<span style="--c:${heat(0)}">15% of U-235 used</span><span style="--c:${heat(.5)}">40%</span><span style="--c:${heat(1)}">65%</span><span>At the start of core 164</span>`}
+function chart(svg,series,opt){const w=svg.clientWidth||600,H=opt.h||280,pl=52,pr=14,pt=14,pb=34,{lo,hi,xmax}=opt;
+ const X=v=>pl+(w-pl-pr)*v/xmax,Y=v=>pt+(H-pt-pb)*(hi-v)/(hi-lo);let s='';
+ opt.yt.forEach(v=>s+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1d4268"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" font-size="13" fill="#a9c0d6">${opt.yf(v)}</text>`);
+ opt.xt.forEach(v=>s+=`<text x="${X(v)}" y="${H-10}" text-anchor="middle" font-size="13" fill="#a9c0d6">${opt.xf(v)}</text>`);
+ if(opt.ref!=null)s+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(opt.ref)}" y2="${Y(opt.ref)}" stroke="#7fe0c2" stroke-dasharray="4 4"/>`;
+ if(opt.vline!=null)s+=`<line x1="${X(opt.vline)}" x2="${X(opt.vline)}" y1="${pt}" y2="${H-pb}" stroke="#a9c0d6" stroke-dasharray="2 4"/><text x="${X(opt.vline)-6}" y="${pt+12}" text-anchor="end" font-size="13" fill="#a9c0d6">measured critical</text>`;
+ series.forEach(sr=>{if(sr.line)s+=`<polyline fill="none" stroke="${sr.c}" stroke-width="2.5" points="${sr.pts.map(([a,b])=>X(a)+','+Y(b)).join(' ')}"/>`;
+  else sr.pts.forEach(([a,b])=>s+=`<circle cx="${X(a)}" cy="${Y(b)}" r="${sr.r||4.5}" fill="${sr.c}"><title>${sr.n}: ${a}, ${b}</title></circle>`)});
+ if(opt.dot)s+=`<circle cx="${X(opt.dot[0])}" cy="${Y(opt.dot[1])}" r="7" fill="#ff5c8a" stroke="#0a2540" stroke-width="2"/>`;
+ svg.setAttribute('viewBox',`0 0 ${w} ${H}`);svg.innerHTML=s}
+function drawCore(){const p=+$('sl').value;chart($('chart'),[{line:1,c:'#8fd3ff',pts:cur.k.map((k,i)=>[i*2.5,k])}],{lo:.85,hi:1.09,xmax:100,yt:[.86,.9,.94,.98,1.02,1.06],yf:v=>v.toFixed(2),xt:[0,25,50,75,100],xf:v=>v+'%',ref:1,vline:cur.crit,dot:[p,kCore(p)]})}
+function upd(){const p=+$('sl').value,k=kCore(p),r=(k-1)/k*1e5;
+ $('kv').textContent=k.toFixed(4);$('pv').textContent=p+'%';$('rho').textContent=(r>0?'+':r<0?'−':'')+fmt(Math.abs(r))+' pcm';
+ const st=$('st'),c=Math.abs(r)<100;st.className='state '+(c?'crit':r<0?'sub':'sup');st.textContent=c?'About critical':r<0?'Subcritical':'Supercritical';
+ drawMap();drawCore()}
+function setCore(c){cur=c;
+ document.querySelectorAll('#coreBtns button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.c===c.core));
+ const only=c.core===164;document.querySelectorAll('#modeBtns button').forEach(b=>{if(b.dataset.m!='layout')b.disabled=!only});
+ if(!only&&mode!='layout')setMode('layout',true);
+ $('critBtn').textContent=`Measured critical (${c.crit}%)`;
+ const miss=Math.round((c.kc-1)*1e5);
+ $('coreNote').textContent=`Core ${c.core} (${c.year}). The four blades move together; the regulating rod stays at its critical position. At the measured critical this demo reads ${c.kc.toFixed(4)} (${miss>=0?'+':'−'}${fmt(Math.abs(miss))} pcm from 1).${c.note?' '+c.note+'.':''}${only?'':' Power and burnup maps are shown for core 164.'}`;
+ $('sl').value=c.crit;upd()}
+function setMode(m,quiet){mode=m;document.querySelectorAll('#modeBtns button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));if(!quiet)drawMap()}
+$('coreBtns').innerHTML=cores.map(c=>`<button type="button" data-c="${c.core}">Core ${c.core} · ${c.year}</button>`).join('');
+$('coreBtns').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setCore(cores.find(c=>c.core==b.dataset.c))});
+$('modeBtns').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled)setMode(b.dataset.m)});
+$('sl').addEventListener('input',upd);
+document.querySelectorAll('button[data-p]').forEach(b=>b.addEventListener('click',()=>{$('sl').value=b.dataset.p;upd()}));
+$('critBtn').addEventListener('click',()=>{$('sl').value=cur.crit;upd()});
+// blades
+const bc={'FC-3':'#8fd3ff','FC-5':'#ffd666','FC-6':'#7fe0c2','BE-11':'#ff5c8a'};
+$('bankW').textContent=fmt(D.bank)+' pcm';
+function drawBlades(){chart($('bchart'),Object.entries(D.blades).map(([n,b])=>({line:1,c:bc[n],pts:b.k.map((k,i)=>[i*5,k])})),{lo:.96,hi:1.01,xmax:100,yt:[.96,.97,.98,.99,1,1.01],yf:v=>v.toFixed(2),xt:[0,25,50,75,100],xf:v=>v+'%',ref:1})}
+$('bkey').innerHTML=Object.keys(D.blades).map(n=>`<span style="--c:${bc[n]}">${n}</span>`).join('');
+const wmax=Math.max(...Object.values(D.blades).map(b=>b.w));
+$('bars').innerHTML=Object.entries(D.blades).map(([n,b])=>`<div><span>${n}</span><i style="width:${(b.w/wmax*100).toFixed(1)}%;background:${bc[n]}"></i><span>${fmt(b.w)} pcm</span></div>`).join('');
+// accuracy
+const ac=[['OpenMC (this project)','#8fd3ff',1,'openmc'],['Fast solver (this project)','#ffd666',2,'fast'],['Soreq','#7fe0c2',3,'soreq'],['Necsa','#ff5c8a',4,'necsa']];
+function drawAcc(){const rows=D.acc;const xs=rows.map((r,i)=>i);chart($('achart'),ac.map(([n,c,j])=>({n,c,r:4.5,pts:rows.filter(r=>r[j]!=null).map(r=>[rows.indexOf(r),r[j]])})),{lo:-1000,hi:3600,xmax:rows.length-1,h:300,yt:[-1000,0,1000,2000,3000],yf:v=>(v>0?'+':'')+fmt(v),xt:[0,3,6,9,12,15,18,21,24,26].filter(i=>i<rows.length),xf:i=>rows[i][0],ref:0})}
+$('akey').innerHTML=ac.map(([n,c])=>`<span style="--c:${c}">${n}</span>`).join('')+'<span>Horizontal axis: core number</span>';
+$('astats').innerHTML=ac.map(([n,c,,k])=>{const a=D.stats.all[k],r=D.stats.recent[k];return `<div class="stat" style="--c:${c}"><small>${n}</small><b>+${fmt(a.mean)}</b><small>mean over ${a.n} cores</small><small>scatter ±${fmt(r.sd)} on recent cores</small></div>`}).join('');
+// model
+const M=D.model,F=M.FS;
+$('nums').innerHTML=[[fmt(M.history.cores),'core loadings simulated, 1985 to 2017'],[fmt(M.history.MWh)+' MWh','of operating history burned in'],[F.plates+' plates','per standard element, '+M.FC.plates+' per control element'],[F.burnup_zones,'burnup zones per standard element'],[M.history.nuclides_in_burnup_library,'nuclides tracked as the fuel burns'],[(M.openmc_per_critical.total_histories/1e6).toFixed(1)+' million','neutron histories per OpenMC critical'],[(F.meat_thickness*10).toFixed(2)+' mm','thickness of the uranium layer in each plate'],['Ag-In-Cd','blade absorber, '+M.FC.blade_thickness*10+' mm thick']].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
+function drawFS(){const svg=$('fs'),W=380,H=380,bx=F.box_outer,sc=Math.min(W/bx[0],H/bx[1])*.92,ox=(W-bx[0]*sc)/2,oy=(H-bx[1]*sc)/2;
+ let s=`<rect x="${ox}" y="${oy}" width="${bx[0]*sc}" height="${bx[1]*sc}" rx="4" fill="#123a63" stroke="#a9c0d6" stroke-width="3"/>`;
+ const n=F.plates,pit=F.plate_pitch,tot=pit*(n-1),y0=oy+bx[1]*sc/2-tot*sc/2,pw=(F.meat_width+0.6)*sc,px=ox+(bx[0]*sc-pw)/2,mw=F.meat_width*sc,mx=ox+(bx[0]*sc-mw)/2;
+ for(let i=0;i<n;i++){const y=y0+i*pit*sc;s+=`<rect x="${px}" y="${y-F.plate_thickness*sc/2}" width="${pw}" height="${Math.max(2,F.plate_thickness*sc)}" fill="#c7d3df"/><rect x="${mx}" y="${y-F.meat_thickness*sc/2}" width="${mw}" height="${Math.max(1,F.meat_thickness*sc)}" fill="#e9b949"/>`}
+ s+=`<text x="${W/2}" y="${H-4}" text-anchor="middle" font-size="13" fill="#a9c0d6">${bx[0]} × ${bx[1]} cm box · plate pitch ${(pit*10).toFixed(2)} mm</text>`;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s}
+drawFS();
+const ro=new ResizeObserver(()=>{drawCore();drawBlades();drawAcc()});ro.observe(document.body);
+setCore(cur);drawBlades();drawAcc();
+}
+</script></body></html>
